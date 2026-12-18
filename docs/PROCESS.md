@@ -74,3 +74,23 @@ Checked the existing code against a Phase 1 checklist before writing anything ne
 **Verification:** typecheck, lint, 82 tests, production build. API smoke test against Neon as all three users: list, create, save, stale save → 409, rename, blank title → 400, unsupported content → 400, persistence, stranger → 403, viewer edit → 403, editor delete → 403, missing → 404, no session → 401, owner delete → 204. Browser check on the built app: formatting via toolbar and shortcuts, active states, autosave status, title validation, Escape revert, Enter save, persistence after reload, simulated offline save → Retry, conflict banner → Reload, back link saves before leaving, viewer is read-only. Test documents were deleted afterwards.
 
 **Known limitation:** the 403 page renders with HTTP status 200; Next 16's `forbidden()` (which sets a real 403) is still experimental. The API returns real 403s.
+
+## 4. Phase 3: file import
+**Built:** `lib/import-rules.ts` (limits and accepted types; small enough for the browser), `lib/import.ts` (pure conversions), `POST /api/documents/import` (Node runtime), and an "Import file" button with the supported types and the 4 MB limit shown under it.
+
+**Checked before building:**
+- `@tiptap/html/server` parses HTML with happy-dom with JavaScript, file, CSS and iframe loading turned off, so uploaded HTML can't run anything.
+- mammoth drops underline unless mapped (`u => u`), so the mapping was added.
+
+**Never trusting the client:** the server checks extension + MIME, then the bytes themselves: a `.docx` must start with the ZIP signature, and `.txt`/`.md` must be valid UTF-8 with no NUL bytes. A PNG renamed to `.txt` gets a 422. Oversized requests are rejected from `Content-Length` before the body is read. The converted result is validated with the same schema and size cap as an editor save, so every imported doc can be edited and saved.
+
+**Tests:** a real `.docx` fixture built from Word XML (`tests/fixtures/build-docx.sh`) covering H1/H2/H4, bold, italic, underline, bullet and numbered lists; Markdown (including script/img stripping); txt (blank lines, CRLF, BOM, non-ASCII); every error path in the route.
+
+**Caught:**
+| Issue | Fix |
+|---|---|
+| The 1MB content cap meant a large-but-valid import could be created and then never saved again | Cap raised to 4MB (under Vercel's body limit) and imports are validated against it |
+| My test expected a file named `.txt` to get a default title; it's a dotfile with no extension and is rejected earlier | Fixed the test, added a dotfile case |
+| "Import a .txt, .md, .docx file." read awkwardly | "Use a .txt, .md or .docx file." |
+
+**Verification:** typecheck, lint, tests, build. Against Neon with curl: .md/.txt/.docx import with formatting intact after reopening; PNG-as-.txt → 422, empty → 400, corrupt .docx → 422, 5MB → 413, .png → 415, no file → 400, no session → 401. In the browser: client-side rejections send no request; a valid .md opens in the editor. Test documents deleted afterwards.

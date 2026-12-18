@@ -1,5 +1,6 @@
 import { AppHeader } from "@/components/AppHeader";
 import { DocumentCard } from "@/components/documents/DocumentCard";
+import { ImportButton } from "@/components/documents/ImportButton";
 import { NewDocumentButton } from "@/components/documents/NewDocumentButton";
 import { requireUser } from "@/lib/current-user";
 import { listDocuments } from "@/lib/services/documents";
@@ -14,10 +15,13 @@ export default async function DashboardPage() {
       <main className="mx-auto w-full max-w-5xl flex-1 space-y-10 px-4 py-8">
         <div className="flex items-start justify-between gap-4">
           <h1 className="text-2xl font-semibold tracking-tight">Documents</h1>
-          <NewDocumentButton />
+          <div className="flex items-start gap-3">
+            <ImportButton />
+            <NewDocumentButton />
+          </div>
         </div>
 
-        <Section title="My documents" count={owned.length} empty="You haven't created any documents yet. Click “New document” to start one.">
+        <Section title="My documents" count={owned.length} empty="You haven't created any documents yet. Click “New document” to start one, or import a file.">
           {owned.map((d) => (
             <DocumentCard key={d.id} {...d} />
           ))}

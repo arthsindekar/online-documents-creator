@@ -14,6 +14,8 @@ Proposed by Claude from CLAUDE.md, approved with the recommended defaults.
 | Reads | Page server components call services directly | Faster first paint; same access layer as the API; no Server Actions |
 | Delete document | Included only if time allows; first thing to cut | Not in core scope |
 | Content validation (Phase 2) | Validate saved content against the editor's own TipTap schema, plus heading levels 1–3 | Replaces "top level only": a bad payload could otherwise be stored and break the editor for everyone. Added `@tiptap/core` explicitly (already installed by TipTap) |
+| Import errors (Phase 3) | Unsupported type → 415 (the plan said 400); empty → 400; too big → 413; corrupt / not text → 422 | 415 is the precise status for a rejected file type |
+| Content size cap (Phase 3) | Raised from 1MB to 4MB of TipTap JSON; imports are held to it | Every save sends the whole doc and Vercel caps bodies at ~4.5MB. Imports must stay saveable, or an imported doc could never be edited |
 | Page URLs (Phase 2) | Dashboard `/docs`, editor `/docs/[id]`; API stays `/api/documents` | Editor URL was specified as `/docs/[id]`; the dashboard moved with it for consistency |
 
 ## Data model
@@ -42,7 +44,7 @@ Proposed by Claude from CLAUDE.md, approved with the recommended defaults.
 | `GET /api/documents/:id` | view | 200 | 403, 404 |
 | `PATCH /api/documents/:id` | edit | 200 `{ version, updatedAt }` | 400, 403, 404, 409 |
 | `DELETE /api/documents/:id` (optional) | manage | 204 | 403, 404 |
-| `POST /api/documents/import` | session | 201 | 400, 413, 422 |
+| `POST /api/documents/import` | session | 201 | 400, 413, 415, 422 |
 | `GET /api/documents/:id/shares` | manage | 200 | 403, 404 |
 | `POST /api/documents/:id/shares` | manage | 201 (upsert role) | 400, 403, 404 |
 | `DELETE /api/documents/:id/shares/:userId` | manage | 204 | 403, 404 |

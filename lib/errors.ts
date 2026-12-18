@@ -8,6 +8,7 @@ export type ErrorCode =
   | "NOT_FOUND"
   | "CONFLICT"
   | "PAYLOAD_TOO_LARGE"
+  | "UNSUPPORTED_MEDIA_TYPE"
   | "UNPROCESSABLE"
   | "INTERNAL_ERROR";
 
@@ -51,6 +52,11 @@ export class ConflictError extends AppError {
 export class PayloadTooLargeError extends AppError {
   constructor(message = "File is too large") {
     super("PAYLOAD_TOO_LARGE", 413, message);
+  }
+}
+export class UnsupportedMediaTypeError extends AppError {
+  constructor(message = "Unsupported file type") {
+    super("UNSUPPORTED_MEDIA_TYPE", 415, message);
   }
 }
 export class UnprocessableError extends AppError {

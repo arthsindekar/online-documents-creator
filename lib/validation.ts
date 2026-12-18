@@ -10,7 +10,9 @@ export type LoginInput = z.infer<typeof loginSchema>;
 // ---- Documents ----
 
 export const TITLE_MAX = 200;
-export const CONTENT_MAX_BYTES = 1_000_000; // ~1MB of TipTap JSON is far beyond any realistic doc
+// Every save sends the whole document, and Vercel caps request bodies at ~4.5MB.
+// Imports are held to the same cap, so an imported doc can always be saved again.
+export const CONTENT_MAX_BYTES = 4_000_000;
 
 export const titleSchema = z
   .string()
@@ -56,3 +58,9 @@ export const updateDocumentSchema = z
 export type UpdateDocumentInput = z.infer<typeof updateDocumentSchema>;
 
 export const documentIdSchema = z.string().min(1).max(64);
+
+// ---- Import ----
+
+export const importFormSchema = z.object({
+  file: z.instanceof(File, { message: "Choose a file to import" }),
+});

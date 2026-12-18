@@ -2,13 +2,18 @@
 import { generateJSON } from "@tiptap/html/server";
 import mammoth from "mammoth";
 import { marked } from "marked";
+import { checkDocxArchive } from "@/lib/docx-guard";
 import { EMPTY_DOC } from "@/lib/editor/empty-doc";
 import { editorExtensions } from "@/lib/editor/extensions";
 import { PayloadTooLargeError, UnprocessableError, UnsupportedMediaTypeError, ValidationError } from "@/lib/errors";
 import { checkImportFile, extensionOf, type ImportKind } from "@/lib/import-rules";
-import { TITLE_MAX, tiptapDocSchema, type TiptapDoc } from "@/lib/validation";
+import { stripNul, TITLE_MAX, tiptapDocSchema, type TiptapDoc } from "@/lib/validation";
 
 export type ImportInput = { name: string; type: string; bytes: Uint8Array };
+
+// Converted HTML above this can't fit the 4MB document limit anyway; stop before parsing it.
+export const MAX_CONVERTED_HTML_CHARS = 5_000_000;
+const TOO_MUCH_CONTENT = "This file has too much content to import as one document.";
 export type ImportResult = { title: string; content: TiptapDoc };
 
 export async function importFile(file: ImportInput): Promise<ImportResult> {
@@ -24,7 +29,7 @@ export async function importFile(file: ImportInput): Promise<ImportResult> {
   // Same rules as saving from the editor, so an imported doc can always be edited and saved.
   const parsed = tiptapDocSchema.safeParse(content);
   if (!parsed.success) {
-    throw new PayloadTooLargeError("This file has too much content to import as one document.");
+    throw new PayloadTooLargeError(TOO_MUCH_CONTENT);
   }
   return { title: titleFromFilename(file.name), content: parsed.data };
 }
@@ -43,7 +48,7 @@ async function convert(kind: ImportKind, bytes: Uint8Array): Promise<TiptapDoc> 
 /** "Q4 plan.final.docx" → "Q4 plan.final". Falls back to "Untitled document". */
 export function titleFromFilename(name: string): string {
   const ext = extensionOf(name);
-  const base = (ext ? name.slice(0, -ext.length) : name).trim();
+  const base = stripNul(ext ? name.slice(0, -ext.length) : name).trim();
   return base.slice(0, TITLE_MAX).trim() || "Untitled document";
 }
 
@@ -66,6 +71,11 @@ export function markdownToHtml(markdown: string): string {
 
 export async function docxToHtml(bytes: Uint8Array): Promise<string> {
   if (!isZip(bytes)) throw new UnprocessableError("This .docx file is damaged or isn't a real Word document.");
+  const archive = checkDocxArchive(bytes);
+  if (archive === "too-large") {
+    throw new PayloadTooLargeError("This .docx expands to too much data to import. Try splitting it into smaller files.");
+  }
+  if (archive === "corrupt") throw new UnprocessableError("This .docx file is damaged or isn't a real Word document.");
   try {
     const { value } = await mammoth.convertToHtml(
       { buffer: Buffer.from(bytes) },
@@ -86,6 +96,7 @@ export async function docxToHtml(bytes: Uint8Array): Promise<string> {
  * support (scripts, images, tables, links, h4–h6…) is dropped or reduced to plain text.
  */
 export function htmlToDoc(html: string): TiptapDoc {
+  if (html.length > MAX_CONVERTED_HTML_CHARS) throw new PayloadTooLargeError(TOO_MUCH_CONTENT);
   const json = generateJSON(html, editorExtensions) as TiptapDoc;
   return json.content?.length ? json : EMPTY_DOC;
 }

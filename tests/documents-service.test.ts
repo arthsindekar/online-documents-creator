@@ -77,6 +77,11 @@ describe("updateDocument", () => {
     expect(db.document.updateMany).not.toHaveBeenCalled();
   });
 
+  it("forbids a VIEWER saving content (and never attempts the write)", async () => {
+    await expect(updateDocument("viewer", "d1", { content, version: 4 })).rejects.toBeInstanceOf(ForbiddenError);
+    expect(db.document.updateMany).not.toHaveBeenCalled();
+  });
+
   it("forbids strangers", async () => {
     await expect(updateDocument("stranger", "d1", { content, version: 4 })).rejects.toBeInstanceOf(ForbiddenError);
   });

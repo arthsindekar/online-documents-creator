@@ -7,7 +7,7 @@ over feature count. Depth in core features > shallow coverage everywhere.
 Reviewers must be able to test a live deployment without paying for anything.
 
 ## Stack (decided, do not change without asking)
-- Next.js 16 (latest 16.3.x patch), App Router, TypeScript strict, Tailwind
+- Next.js 16 (latest 16.5.x patch), App Router, TypeScript strict, Tailwind
 - Backend = Route Handlers in app/api (no Server Actions), Node runtime
 - Auth: custom session, signed JWT (jose) in httpOnly cookie, bcrypt passwords
 - Route protection in proxy.ts (NOT middleware.ts, deprecated in Next 16)

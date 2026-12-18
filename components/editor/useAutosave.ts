@@ -6,7 +6,7 @@ import { Autosaver, type AutosaveState } from "@/lib/editor/autosaver";
 import type { TiptapDoc } from "@/lib/validation";
 
 export function useAutosave(docId: string, initialVersion: number) {
-  const [state, setState] = useState<AutosaveState>({ status: "saved", error: null });
+  const [state, setState] = useState<AutosaveState>({ status: "saved", error: null, retryable: false });
   // Created once per mounted editor (the page keys DocumentEditor by doc id).
   const [saver] = useState(
     () =>

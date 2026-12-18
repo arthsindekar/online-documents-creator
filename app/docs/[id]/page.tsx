@@ -1,5 +1,4 @@
-import { notFound } from "next/navigation";
-import { AccessDenied } from "@/components/AccessDenied";
+import { forbidden, notFound } from "next/navigation";
 import { DocumentEditor } from "@/components/editor/DocumentEditor";
 import { requireUser } from "@/lib/current-user";
 import { ForbiddenError, NotFoundError } from "@/lib/errors";
@@ -14,7 +13,7 @@ export default async function DocumentPage({ params }: PageProps<"/docs/[id]">) 
     doc = await getDocument(user.id, id);
   } catch (err) {
     if (err instanceof NotFoundError) notFound();
-    if (err instanceof ForbiddenError) return <AccessDenied />;
+    if (err instanceof ForbiddenError) forbidden(); // renders forbidden.tsx with HTTP 403
     throw err; // anything else goes to error.tsx
   }
 

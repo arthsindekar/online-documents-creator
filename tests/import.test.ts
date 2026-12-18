@@ -7,7 +7,8 @@ import { tiptapDocSchema, type TiptapDoc } from "@/lib/validation";
 
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const enc = (s: string) => new TextEncoder().encode(s);
-const sampleDocx = new Uint8Array(readFileSync(path.join(import.meta.dirname, "fixtures/sample.docx")));
+const fixture = (name: string) => new Uint8Array(readFileSync(path.join(import.meta.dirname, "fixtures", name)));
+const sampleDocx = fixture("sample.docx");
 
 type N = { type: string; text?: string; attrs?: Record<string, unknown>; marks?: { type: string }[]; content?: N[] };
 const blocks = (doc: TiptapDoc) => (doc.content ?? []) as N[];
@@ -23,6 +24,7 @@ describe("titleFromFilename", () => {
     ["notes.final.md", "notes.final"],
     ["  spaced  .txt", "spaced"],
     ["   .txt", "Untitled document"], // name is only whitespace
+    ["bad\u0000name.md", "badname"], // Postgres can't store NUL
   ])("%s → %s", (name, title) => expect(titleFromFilename(name)).toBe(title));
 
   it("caps the title at 200 characters", () => {
@@ -126,6 +128,45 @@ describe(".docx", () => {
   it("rejects a ZIP that isn't a Word document", async () => {
     const truncated = sampleDocx.slice(0, 200); // valid ZIP header, broken archive
     await expect(importFile({ name: "bad.docx", type: DOCX, bytes: truncated })).rejects.toBeInstanceOf(UnprocessableError);
+  });
+});
+
+describe("fixture files", () => {
+  const kinds = (doc: TiptapDoc) => blocks(doc).map((b) => (b.type === "heading" ? `h${b.attrs?.level}` : b.type));
+
+  it("sample.md: headings, marks and lists survive", async () => {
+    const { title, content } = await importFile({ name: "sample.md", type: "text/markdown", bytes: fixture("sample.md") });
+    expect(title).toBe("sample");
+    expect(kinds(content)).toEqual(["h1", "paragraph", "h2", "bulletList", "h3", "orderedList", "paragraph", "paragraph"]);
+    expect(marksOn(content, "2.0")).toEqual(["bold"]);
+    expect(marksOn(content, "today")).toEqual(["italic"]);
+    expect(marksOn(content, "underlined")).toEqual(["underline"]);
+    expect(marksOn(content, "Import file")).toEqual(["bold"]); // bold inside a list item
+    expect(textOf(blocks(content)[6])).toBe("Footnote"); // h4 kept as text
+  });
+
+  it("sample.txt (Windows line endings): one paragraph per line, blank lines kept", async () => {
+    const { content } = await importFile({ name: "sample.txt", type: "text/plain", bytes: fixture("sample.txt") });
+    expect(blocks(content).map((b) => textOf(b))).toEqual([
+      "Meeting notes",
+      "",
+      "Attendees: Alice, Bob",
+      "",
+      "",
+      "Action items follow two blank lines.",
+    ]);
+  });
+
+  it("with-image.docx: the image is dropped but all surrounding text and formatting import", async () => {
+    const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    const { content } = await importFile({ name: "with-image.docx", type: DOCX, bytes: fixture("with-image.docx") });
+    // The image's spot collapses to a single space, as in any HTML rendering.
+    expect(blocks(content).map(textOf)).toEqual(["Text before the image.", "Inline: bold after", "Text after the image."]);
+    const runs = (blocks(content)[1].content ?? []) as N[];
+    expect(runs.find((r) => r.text?.includes("bold after"))?.marks?.map((m) => m.type)).toEqual(["bold"]);
+    const json = JSON.stringify(content);
+    expect(json).not.toMatch(/"type":"image"|data:image|base64/);
+    expect(tiptapDocSchema.safeParse(content).success).toBe(true);
   });
 });
 

@@ -3,7 +3,7 @@
 import { EditorContent, useEditor } from "@tiptap/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { MouseEvent } from "react";
+import { type MouseEvent, useEffect } from "react";
 import { SaveStatus } from "@/components/editor/SaveStatus";
 import { TitleInput } from "@/components/editor/TitleInput";
 import { Toolbar } from "@/components/editor/Toolbar";
@@ -30,6 +30,13 @@ export function DocumentEditor({ doc }: Props) {
     editorProps: { attributes: { class: "tiptap-content", "aria-label": "Document content" } },
     onUpdate: ({ editor }) => saver.change(editor.getJSON() as TiptapDoc),
   });
+
+  // Once saving can't succeed (signed out, access removed), stop accepting edits that would be lost.
+  // The text stays selectable so it can still be copied.
+  const cannotSave = state.status === "expired" || state.status === "no-access";
+  useEffect(() => {
+    if (cannotSave) editor?.setEditable(false);
+  }, [cannotSave, editor]);
 
   // In-app navigation doesn't fire beforeunload, so save first, and only ask if that fails.
   async function goBack(e: MouseEvent<HTMLAnchorElement>) {
@@ -61,7 +68,7 @@ export function DocumentEditor({ doc }: Props) {
             )}
           </div>
         </div>
-        {editable && editor && (
+        {editable && !cannotSave && editor && (
           <div className="mx-auto max-w-4xl px-4 pb-2">
             <Toolbar editor={editor} />
           </div>
@@ -82,6 +89,24 @@ export function DocumentEditor({ doc }: Props) {
         </div>
       )}
 
+      {state.status === "expired" && (
+        <StoppedBanner>
+          Session expired,{" "}
+          <Link href="/login" className="font-medium underline underline-offset-2">
+            log in again
+          </Link>
+          . Your latest changes weren&apos;t saved; copy anything you want to keep first.
+        </StoppedBanner>
+      )}
+      {state.status === "no-access" && (
+        <StoppedBanner>
+          You no longer have access to this document, so your latest changes weren&apos;t saved.{" "}
+          <Link href="/docs" className="font-medium underline underline-offset-2">
+            Back to documents
+          </Link>
+        </StoppedBanner>
+      )}
+
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8">
         <div className="min-h-[60vh] rounded-lg border border-stone-200 bg-white px-8 py-6 shadow-sm sm:px-12">
           {editor ? (
@@ -91,6 +116,14 @@ export function DocumentEditor({ doc }: Props) {
           )}
         </div>
       </main>
+    </div>
+  );
+}
+
+function StoppedBanner({ children }: { children: React.ReactNode }) {
+  return (
+    <div role="alert" className="border-b border-red-200 bg-red-50">
+      <p className="mx-auto max-w-4xl px-4 py-2 text-sm text-red-900">{children}</p>
     </div>
   );
 }

@@ -101,6 +101,49 @@ describe("Autosaver", () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
+  const httpError = (status: number) => Object.assign(new Error(`HTTP ${status}`), { status });
+
+  it.each([
+    [401, "expired"],
+    [403, "no-access"],
+    [404, "no-access"],
+  ] as const)("stops autosaving after a %i (%s): retrying can't succeed", async (code, expected) => {
+    const save = vi.fn().mockRejectedValue(httpError(code));
+    const states: AutosaveState[] = [];
+    const saver = new Autosaver<string>(save, 0, (s) => states.push(s), 1000);
+    saver.change("a");
+    await saver.flush();
+    expect(states.at(-1)).toMatchObject({ status: expected, retryable: false });
+    expect(saver.stopped()).toBe(true);
+
+    saver.change("ab");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await saver.retry()).toBe(false);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a network failure", httpError(0), true],
+    ["a 500", httpError(500), true],
+    ["a 503", httpError(503), true],
+    ["a 413 (too large)", httpError(413), false],
+    ["a 400", httpError(400), false],
+  ])("after %s, offers Retry only if retrying could help", async (_label, err, retryable) => {
+    const save = vi.fn().mockRejectedValueOnce(err).mockResolvedValue({ version: 1 });
+    const states: AutosaveState[] = [];
+    const saver = new Autosaver<string>(save, 0, (s) => states.push(s), 1000);
+    saver.change("a");
+    await saver.flush();
+    expect(states.at(-1)).toMatchObject({ status: "error", retryable });
+    expect(saver.stopped()).toBe(false);
+
+    // Either way, the next edit is still saved.
+    saver.change("ab");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(save).toHaveBeenLastCalledWith("ab", 0);
+    expect(states.at(-1)?.status).toBe("saved");
+  });
+
   it("discard() drops unsaved edits", () => {
     const { saver, save } = setup();
     saver.change("a");

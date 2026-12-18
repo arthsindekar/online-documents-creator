@@ -4,10 +4,26 @@
 // - Edits within `delayMs` of each other become one save.
 // - At most one save is in flight; edits made during a save are sent right after it.
 // - A failed save keeps the content as unsaved (newer edits win) until retry or the next edit.
-// - A 409 (document changed elsewhere) stops autosaving: retrying would only 409 again.
+// - Some failures stop autosaving, because sending again can't succeed:
+//   409 (changed elsewhere) → "conflict", 401 (session expired) → "expired",
+//   403/404 (access revoked or doc deleted) → "no-access".
+// - Other failures are "error". Only network errors and 5xx are worth retrying as-is; any
+//   other 4xx (e.g. too large) is reported without a Retry, but the next edit still saves.
 
-export type SaveStatus = "saved" | "unsaved" | "saving" | "error" | "conflict";
-export type AutosaveState = { status: SaveStatus; error: string | null };
+export type SaveStatus = "saved" | "unsaved" | "saving" | "error" | "conflict" | "expired" | "no-access";
+export type AutosaveState = { status: SaveStatus; error: string | null; retryable: boolean };
+
+const STOPPED: ReadonlySet<SaveStatus> = new Set(["conflict", "expired", "no-access"]);
+
+function classify(err: unknown): { status: SaveStatus; retryable: boolean } {
+  const code = (err as { status?: number })?.status;
+  if (code === 409) return { status: "conflict", retryable: false };
+  if (code === 401) return { status: "expired", retryable: false };
+  if (code === 403 || code === 404) return { status: "no-access", retryable: false };
+  // status 0 = network failure (see lib/api-client); undefined = not an HTTP error at all.
+  const retryable = code === undefined || code === 0 || code >= 500;
+  return { status: "error", retryable };
+}
 
 export type SaveFn<T> = (content: T, version: number) => Promise<{ version: number }>;
 
@@ -15,7 +31,7 @@ export class Autosaver<T> {
   private pending: T | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running: Promise<boolean> | null = null;
-  private state: AutosaveState = { status: "saved", error: null };
+  private state: AutosaveState = { status: "saved", error: null, retryable: false };
 
   constructor(
     private readonly save: SaveFn<T>,
@@ -27,7 +43,7 @@ export class Autosaver<T> {
   /** Call on every edit. */
   change(content: T): void {
     this.pending = content;
-    if (this.state.status === "conflict") return;
+    if (this.stopped()) return;
     if (!this.running) this.set("unsaved");
     this.clearTimer();
     this.timer = setTimeout(() => void this.flush(), this.delayMs);
@@ -36,7 +52,7 @@ export class Autosaver<T> {
   /** Save now (skipping the debounce). Resolves true when everything is saved. */
   flush(): Promise<boolean> {
     this.clearTimer();
-    if (this.state.status === "conflict") return Promise.resolve(false);
+    if (this.stopped()) return Promise.resolve(false);
     this.running ??= this.drain().finally(() => (this.running = null));
     return this.running;
   }
@@ -47,6 +63,11 @@ export class Autosaver<T> {
 
   hasUnsavedChanges(): boolean {
     return this.pending !== null || this.running !== null;
+  }
+
+  /** True once a save failed in a way that retrying can't fix (conflict, expired, no access). */
+  stopped(): boolean {
+    return STOPPED.has(this.state.status);
   }
 
   /** Drop unsaved edits (e.g. the user chose to reload after a conflict). */
@@ -68,8 +89,8 @@ export class Autosaver<T> {
         this.version = (await this.save(content, this.version)).version;
       } catch (err) {
         this.pending ??= content; // keep it unless a newer edit already replaced it
-        const conflict = (err as { status?: number })?.status === 409;
-        this.set(conflict ? "conflict" : "error", err instanceof Error ? err.message : "Couldn't save");
+        const { status, retryable } = classify(err);
+        this.set(status, err instanceof Error ? err.message : "Couldn't save", retryable);
         return false;
       }
     }
@@ -77,8 +98,8 @@ export class Autosaver<T> {
     return true;
   }
 
-  private set(status: SaveStatus, error: string | null = null) {
-    this.state = { status, error };
+  private set(status: SaveStatus, error: string | null = null, retryable = false) {
+    this.state = { status, error, retryable };
     this.onChange(this.state);
   }
 

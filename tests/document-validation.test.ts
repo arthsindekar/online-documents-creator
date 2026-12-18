@@ -67,3 +67,30 @@ describe("updateDocumentSchema", () => {
     expect(updateDocumentSchema.safeParse({}).success).toBe(false);
   });
 });
+
+describe("NUL characters (Postgres rejects them in text and jsonb)", () => {
+  it("strips them from titles before the other checks", () => {
+    expect(titleSchema.parse("  Q3\u0000 plan\u0000 ")).toBe("Q3 plan");
+    expect(titleSchema.safeParse("\u0000\u0000").success).toBe(false); // nothing left: empty title
+  });
+
+  it("strips them from every string in the content, nested marks included", () => {
+    const doc = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "bo\u0000ld", marks: [{ type: "bold" }] }],
+        },
+      ],
+    };
+    const parsed = tiptapDocSchema.parse(doc);
+    expect(JSON.stringify(parsed)).not.toContain("\\u0000");
+    expect(parsed.content?.[0]).toMatchObject({ content: [{ text: "bold" }] });
+  });
+
+  it("applies to PATCH bodies", () => {
+    const parsed = updateDocumentSchema.parse({ title: "a\u0000b" });
+    expect(parsed.title).toBe("ab");
+  });
+});

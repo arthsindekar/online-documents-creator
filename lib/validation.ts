@@ -16,25 +16,50 @@ export const TITLE_MAX = 200;
 // Imports are held to the same cap, so an imported doc can always be saved again.
 export const CONTENT_MAX_BYTES = 4_000_000;
 
+/**
+ * Postgres rejects NUL (\u0000) in text and jsonb, so a stray one (pasted, or from an
+ * imported file) used to turn a save into a 500. Strip it before any other check.
+ */
+export function stripNul(s: string): string {
+  return s.replaceAll("\u0000", "");
+}
+
+function stripNulDeep(value: unknown): unknown {
+  if (typeof value === "string") return stripNul(value);
+  if (Array.isArray(value)) return value.map(stripNulDeep);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [stripNul(k), stripNulDeep(v)]));
+  }
+  return value;
+}
+
 export const titleSchema = z
   .string()
-  .trim()
-  .min(1, "Title can't be empty")
-  .max(TITLE_MAX, `Title must be ${TITLE_MAX} characters or fewer`);
+  .transform(stripNul)
+  .pipe(
+    z
+      .string()
+      .trim()
+      .min(1, "Title can't be empty")
+      .max(TITLE_MAX, `Title must be ${TITLE_MAX} characters or fewer`),
+  );
 
 /**
  * zod checks the outer shape and size; the full tree is checked against the editor's own
  * schema, so nothing gets stored that would fail to load in the editor later.
  */
-export const tiptapDocSchema = z
-  .looseObject({
-    type: z.literal("doc"),
-    content: z.array(z.looseObject({ type: z.string() })).optional(),
-  })
-  .refine((doc) => new TextEncoder().encode(JSON.stringify(doc)).length <= CONTENT_MAX_BYTES, {
-    message: "Document is too large to save",
-  })
-  .refine(isValidEditorDoc, { message: "Document contains unsupported content" });
+export const tiptapDocSchema = z.preprocess(
+  stripNulDeep,
+  z
+    .looseObject({
+      type: z.literal("doc"),
+      content: z.array(z.looseObject({ type: z.string() })).optional(),
+    })
+    .refine((doc) => new TextEncoder().encode(JSON.stringify(doc)).length <= CONTENT_MAX_BYTES, {
+      message: "Document is too large to save",
+    })
+    .refine(isValidEditorDoc, { message: "Document contains unsupported content" }),
+);
 export type TiptapDoc = z.infer<typeof tiptapDocSchema>;
 
 export const createDocumentSchema = z.object({ title: titleSchema.optional() });

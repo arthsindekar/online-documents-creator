@@ -1,8 +1,12 @@
-// Idempotent: safe to run repeatedly, including against production.
+// Run by hand (`npm run db:seed`), never by a build. Idempotent: every row has a stable key
+// and is upserted, so rerunning it creates nothing new. It does reset the demo passwords.
 import { PrismaNeon } from "@prisma/adapter-neon";
 import { PrismaClient } from "../lib/generated/prisma/client";
 import { hashPassword } from "../lib/auth/password";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "../lib/demo-accounts";
+
+// Fixed id, so the welcome document is found again even after someone renames it.
+const WELCOME_DOC_ID = "seed-welcome-doc";
 
 async function main() {
   const url = process.env.DATABASE_URL;
@@ -22,36 +26,40 @@ async function main() {
     );
     const [alice, bob, carol] = users;
 
-    const welcomeTitle = "Welcome to Docs";
-    const existing = await db.document.findFirst({ where: { ownerId: alice.id, title: welcomeTitle } });
-    if (!existing) {
-      await db.document.create({
-        data: {
-          title: welcomeTitle,
-          ownerId: alice.id,
-          content: {
-            type: "doc",
-            content: [
-              { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Welcome" }] },
-              {
-                type: "paragraph",
-                content: [
-                  { type: "text", text: "Alice owns this document. Bob can " },
-                  { type: "text", marks: [{ type: "bold" }], text: "edit" },
-                  { type: "text", text: " it and Carol can only " },
-                  { type: "text", marks: [{ type: "italic" }], text: "view" },
-                  { type: "text", text: " it." },
-                ],
-              },
-            ],
-          },
-          shares: {
-            create: [
-              { userId: bob.id, role: "EDITOR" },
-              { userId: carol.id, role: "VIEWER" },
-            ],
-          },
+    // `update: {}` leaves the document alone if it exists, so demo edits survive a re-seed.
+    await db.document.upsert({
+      where: { id: WELCOME_DOC_ID },
+      update: {},
+      create: {
+        id: WELCOME_DOC_ID,
+        title: "Welcome to Docs",
+        ownerId: alice.id,
+        content: {
+          type: "doc",
+          content: [
+            { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Welcome" }] },
+            {
+              type: "paragraph",
+              content: [
+                { type: "text", text: "Alice owns this document. Bob can " },
+                { type: "text", marks: [{ type: "bold" }], text: "edit" },
+                { type: "text", text: " it and Carol can only " },
+                { type: "text", marks: [{ type: "italic" }], text: "view" },
+                { type: "text", text: " it." },
+              ],
+            },
+          ],
         },
+      },
+    });
+    for (const [user, role] of [
+      [bob, "EDITOR"],
+      [carol, "VIEWER"],
+    ] as const) {
+      await db.documentShare.upsert({
+        where: { documentId_userId: { documentId: WELCOME_DOC_ID, userId: user.id } },
+        update: {},
+        create: { documentId: WELCOME_DOC_ID, userId: user.id, role },
       });
     }
     console.log(`Seeded ${users.length} users (password: ${DEMO_PASSWORD})`);

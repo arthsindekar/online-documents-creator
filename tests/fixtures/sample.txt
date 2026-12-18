@@ -1,0 +1,6 @@
+Meeting notes
+
+Attendees: Alice, Bob
+
+
+Action items follow two blank lines.

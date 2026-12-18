@@ -108,3 +108,27 @@ Checked the existing code against a Phase 1 checklist before writing anything ne
 **Tests:** an in-memory fake of the Prisma calls lets service tests run real sequences (share → Bob edits → downgrade → Bob's save is 403 and his role is VIEWER → revoke → 403 and gone from "Shared with me").
 
 **Verification:** typecheck, lint, tests, build. Against Neon with curl as Alice and Bob: every success and error path above, including the immediate revoke and the downgrade. In the browser: all dialog flows (unknown email, self, invalid email, add, already shared → change instead, role dropdown, remove). The test document was deleted afterwards.
+
+## 6. Phase 5: tests, audit and hardening fixes
+
+**Tests:** full permission matrix, import fixtures (.md, .txt with CRLF, a .docx with an image), and service tests on mocked Prisma. `npm test` runs with an empty environment and no network access.
+
+**Audit:** 20 findings ranked in [AUDIT.md](AUDIT.md). I picked which to fix (1–7, 9, 15; 18 came with 4); the rest are deferred with reasons there.
+
+**Decisions while fixing:**
+- **Zip bomb:** I don't trust the sizes the ZIP declares. Every entry is inflated with a hard `maxOutputLength`, so a forged header can't get past the guard (there's a test for this). The 20 MB / 10 MB limits come from measurements: mammoth needs about 1.2 GB of RAM for 10 MB of XML.
+- **Env check:** done in `instrumentation.ts`, so `next build` still works without secrets.
+- **Autosave failures:** split into "stop" (401/403/404/409: retrying can't work) and "error" (Retry only for network errors and 5xx). Once saving stops, the editor goes read-only so the text can still be copied but no new edits are lost.
+- **Seeding:** the seed's welcome doc now has a fixed id. The first run against the existing database added one new "Welcome to Docs" next to the old renamed one, which has a random id. Later runs add nothing.
+
+**Verification:** typecheck, lint, 173 tests, production build. Against Neon via `next start`:
+- security headers present
+- 403 status on the no-access page
+- bomb import → 413 in 50 ms
+- NUL in a title or content saves cleanly
+- the build script skips migrations outside production, and stops a production build with missing env vars
+
+In the browser:
+- the "session expired" banner (after logging out mid-edit)
+- the "no access" banner (after revoking Bob mid-edit)
+- the dashboard error page (database unreachable)

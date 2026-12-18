@@ -13,14 +13,23 @@ export function SaveStatus({ state, onRetry }: { state: AutosaveState; onRetry: 
     case "error":
       return (
         <Status className="text-red-700">
-          Couldn&apos;t save{state.error ? `: ${state.error.replace(/\.$/, "")}` : ""}.{" "}
-          <button onClick={onRetry} className="font-medium underline underline-offset-2">
-            Retry
-          </button>
+          Couldn&apos;t save{state.error ? `: ${state.error.replace(/\.$/, "")}` : ""}.
+          {state.retryable && (
+            <>
+              {" "}
+              <button onClick={onRetry} className="font-medium underline underline-offset-2">
+                Retry
+              </button>
+            </>
+          )}
         </Status>
       );
     case "conflict":
       return <Status className="text-amber-700">Not saved: changed elsewhere</Status>;
+    case "expired":
+    case "no-access":
+      // The banner under the header explains what happened and where to go.
+      return <Status className="text-red-700">Not saved</Status>;
   }
 }
 

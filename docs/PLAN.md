@@ -1,0 +1,60 @@
+# Build plan (approved)
+
+Proposed by Claude from CLAUDE.md, approved with the recommended defaults.
+
+## Decisions taken
+| Decision | Choice | Why |
+|---|---|---|
+| Next.js version | 16.3.x (latest patch) | Pinned in CLAUDE.md |
+| Prisma | 7.x stable + `@prisma/adapter-neon` + `prisma.config.ts` | Prisma 7 requires a driver adapter; Neon's adapter matches the target DB |
+| Password hashing | `bcryptjs` | Pure JS; no native binary issues on Vercel |
+| Server-side import | `@tiptap/html` `generateJSON` with the shared extension list | Turns imported HTML into TipTap JSON and drops anything the schema doesn't support (also strips XSS) |
+| Seed runner | `tsx` (dev only) | Runs the TS seed reliably against Prisma's generated TS client |
+| Concurrency | `version` column + 409 on stale save | No real-time editing, so detect conflicting saves instead of losing them silently |
+| Reads | Page server components call services directly | Faster first paint; same access layer as the API; no Server Actions |
+| Delete document | Included only if time allows; first thing to cut | Not in core scope |
+
+## Data model
+- `User` (email unique, lowercased; bcrypt hash)
+- `Document` (title, TipTap JSON `content`, `version`, `ownerId`, cascade from owner)
+- `DocumentShare` (role `VIEWER | EDITOR`, unique on `documentId + userId`, cascade from both sides)
+- The owner never has a share row; ownership comes from `ownerId` alone.
+
+## Access rules (`lib/access.ts`)
+| Role | view | edit | manage (share/delete) |
+|---|---|---|---|
+| OWNER | ✓ | ✓ | ✓ |
+| EDITOR | ✓ | ✓ | |
+| VIEWER | ✓ | | |
+| none | 404 | 404 | 404 |
+
+No access at all returns 404 (doesn't leak that the doc exists). Viewable but not permitted returns 403.
+
+## API
+| Method & path | Access | Success | Errors |
+|---|---|---|---|
+| `POST /api/auth/login` | public | 200 + cookie | 400, 401 |
+| `POST /api/auth/logout` | any | 204 | |
+| `GET /api/documents` | session | 200 `{ owned, shared }` | 401 |
+| `POST /api/documents` | session | 201 | 400 |
+| `GET /api/documents/:id` | view | 200 | 404 |
+| `PATCH /api/documents/:id` | edit | 200 `{ version, updatedAt }` | 400, 403, 404, 409 |
+| `DELETE /api/documents/:id` (optional) | manage | 204 | 403, 404 |
+| `POST /api/documents/import` | session | 201 | 400, 413, 422 |
+| `GET /api/documents/:id/shares` | manage | 200 | 403, 404 |
+| `POST /api/documents/:id/shares` | manage | 201 (upsert role) | 400, 403, 404 |
+| `DELETE /api/documents/:id/shares/:userId` | manage | 204 | 403, 404 |
+
+Error body: `{ error: { code, message, fields? } }`.
+
+## Build order and cut list
+1. Auth skeleton + first deploy
+2. Document CRUD + editor + autosave
+3. Sharing
+4. Upload/import
+5. Tests, README, polish
+
+If time runs short, cut in this order: delete document, then changing a share's role in place (remove and re-add instead).
+
+## Risks
+See the proposal: import pipeline (spike early), lost writes (version + 409), authorization bugs (pure `access.ts` + test matrix), version drift (check docs), deployment surprises (deploy the skeleton first), timebox overrun (cut list above).

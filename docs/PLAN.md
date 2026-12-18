@@ -13,6 +13,8 @@ Proposed by Claude from CLAUDE.md, approved with the recommended defaults.
 | Concurrency | `version` column + 409 on stale save | No real-time editing, so detect conflicting saves instead of losing them silently |
 | Reads | Page server components call services directly | Faster first paint; same access layer as the API; no Server Actions |
 | Delete document | Included only if time allows; first thing to cut | Not in core scope |
+| Content validation (Phase 2) | Validate saved content against the editor's own TipTap schema, plus heading levels 1–3 | Replaces "top level only": a bad payload could otherwise be stored and break the editor for everyone. Added `@tiptap/core` explicitly (already installed by TipTap) |
+| Page URLs (Phase 2) | Dashboard `/docs`, editor `/docs/[id]`; API stays `/api/documents` | Editor URL was specified as `/docs/[id]`; the dashboard moved with it for consistency |
 
 ## Data model
 - `User` (email unique, lowercased; bcrypt hash)
@@ -26,9 +28,9 @@ Proposed by Claude from CLAUDE.md, approved with the recommended defaults.
 | OWNER | ✓ | ✓ | ✓ |
 | EDITOR | ✓ | ✓ | |
 | VIEWER | ✓ | | |
-| none | 404 | 404 | 404 |
+| none | 403 | 403 | 403 |
 
-No access at all returns 404 (doesn't leak that the doc exists). Viewable but not permitted returns 403.
+**Changed in Phase 2:** a document that exists but isn't shared with you returns **403** (page: "You don't have access… ask the owner to share it"), not 404. IDs are unguessable cuids, so this leaks nothing useful, and it's the more helpful message when someone opens a link before it's shared with them. Missing documents return 404.
 
 ## API
 | Method & path | Access | Success | Errors |
@@ -37,7 +39,7 @@ No access at all returns 404 (doesn't leak that the doc exists). Viewable but no
 | `POST /api/auth/logout` | any | 204 | |
 | `GET /api/documents` | session | 200 `{ owned, shared }` | 401 |
 | `POST /api/documents` | session | 201 | 400 |
-| `GET /api/documents/:id` | view | 200 | 404 |
+| `GET /api/documents/:id` | view | 200 | 403, 404 |
 | `PATCH /api/documents/:id` | edit | 200 `{ version, updatedAt }` | 400, 403, 404, 409 |
 | `DELETE /api/documents/:id` (optional) | manage | 204 | 403, 404 |
 | `POST /api/documents/import` | session | 201 | 400, 413, 422 |

@@ -19,7 +19,7 @@ export function LoginForm() {
         method: "POST",
         body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
       });
-      router.replace("/documents");
+      router.replace("/docs");
       router.refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong");
@@ -28,7 +28,9 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+    // method="post": if submitted before hydration, the browser's native submit must not
+    // put the password in the URL (a GET would leak it into history and server logs).
+    <form method="post" onSubmit={onSubmit} className="space-y-4" noValidate>
       <label className="block space-y-1">
         <span className="text-sm font-medium">Email</span>
         <input

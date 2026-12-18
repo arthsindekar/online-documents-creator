@@ -13,7 +13,7 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
   // Protected pages only. API routes return 401 JSON themselves instead of redirecting.
-  // "/login → /documents when signed in" is done in the login page, which checks the user
+  // "/login → /docs when signed in" is done in the login page, which checks the user
   // still exists; doing it here could loop for a valid token whose user was deleted.
-  matcher: ["/", "/documents/:path*"],
+  matcher: ["/", "/docs/:path*"],
 };

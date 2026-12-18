@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/current-user";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "@/lib/demo-accounts";
 
 export default async function LoginPage() {
-  if (await getCurrentUser()) redirect("/documents");
+  if (await getCurrentUser()) redirect("/docs");
   return (
     <main className="flex flex-1 items-center justify-center px-4 py-16">
       <div className="w-full max-w-sm space-y-8">

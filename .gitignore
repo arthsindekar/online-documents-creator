@@ -43,3 +43,6 @@ next-env.d.ts
 # prisma generated client
 /lib/generated/
 !.env.example
+
+# local preview config
+/.claude/

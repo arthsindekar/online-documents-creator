@@ -1,0 +1,97 @@
+"use client";
+
+import { EditorContent, useEditor } from "@tiptap/react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { MouseEvent } from "react";
+import { SaveStatus } from "@/components/editor/SaveStatus";
+import { TitleInput } from "@/components/editor/TitleInput";
+import { Toolbar } from "@/components/editor/Toolbar";
+import { useAutosave } from "@/components/editor/useAutosave";
+import { canEdit, type Role } from "@/lib/access";
+import { editorExtensions } from "@/lib/editor/extensions";
+import type { TiptapDoc } from "@/lib/validation";
+
+type Props = {
+  doc: { id: string; title: string; content: TiptapDoc; version: number; role: Role; ownerName: string };
+};
+
+export function DocumentEditor({ doc }: Props) {
+  const router = useRouter();
+  const editable = canEdit(doc.role);
+  const { state, saver } = useAutosave(doc.id, doc.version);
+
+  const editor = useEditor({
+    extensions: editorExtensions,
+    content: doc.content,
+    editable,
+    immediatelyRender: false, // required with SSR: the editor mounts on the client only
+    editorProps: { attributes: { class: "tiptap-content", "aria-label": "Document content" } },
+    onUpdate: ({ editor }) => saver.change(editor.getJSON() as TiptapDoc),
+  });
+
+  // In-app navigation doesn't fire beforeunload, so save first, and only ask if that fails.
+  async function goBack(e: MouseEvent<HTMLAnchorElement>) {
+    if (!saver.hasUnsavedChanges()) return;
+    e.preventDefault();
+    const ok = await saver.flush();
+    if (ok || window.confirm("Your latest changes couldn't be saved. Leave anyway?")) router.push("/docs");
+  }
+
+  function reloadAfterConflict() {
+    saver.discard();
+    window.location.reload();
+  }
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <header className="sticky top-0 z-10 border-b border-stone-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-2">
+          <Link href="/docs" onClick={goBack} className="shrink-0 text-sm text-stone-600 hover:text-stone-900">
+            ← All documents
+          </Link>
+          <TitleInput docId={doc.id} initialTitle={doc.title} editable={editable} />
+          <div className="flex shrink-0 items-center gap-3">
+            {doc.role !== "OWNER" && <span className="text-xs text-stone-500">Shared by {doc.ownerName}</span>}
+            {editable ? (
+              <SaveStatus state={state} onRetry={() => void saver.retry()} />
+            ) : (
+              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 ring-1 ring-stone-200 ring-inset">
+                View only
+              </span>
+            )}
+          </div>
+        </div>
+        {editable && editor && (
+          <div className="mx-auto max-w-4xl px-4 pb-2">
+            <Toolbar editor={editor} />
+          </div>
+        )}
+      </header>
+
+      {state.status === "conflict" && (
+        <div role="alert" className="border-b border-amber-200 bg-amber-50">
+          <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm text-amber-900">
+            <span>
+              Someone else saved this document after you opened it, so your latest changes weren&apos;t saved. Copy
+              anything you want to keep, then reload to get their version.
+            </span>
+            <button onClick={reloadAfterConflict} className="rounded-md bg-amber-900 px-3 py-1 font-medium text-white">
+              Reload
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8">
+        <div className="min-h-[60vh] rounded-lg border border-stone-200 bg-white px-8 py-6 shadow-sm sm:px-12">
+          {editor ? (
+            <EditorContent editor={editor} />
+          ) : (
+            <p className="text-sm text-stone-400">Loading editor…</p>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

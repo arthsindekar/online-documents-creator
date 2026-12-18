@@ -1,7 +1,58 @@
 import { z } from "zod";
+import { isValidEditorDoc } from "@/lib/editor/schema";
 
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email")),
   password: z.string().min(1, "Enter your password"),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
+
+// ---- Documents ----
+
+export const TITLE_MAX = 200;
+export const CONTENT_MAX_BYTES = 1_000_000; // ~1MB of TipTap JSON is far beyond any realistic doc
+
+export const titleSchema = z
+  .string()
+  .trim()
+  .min(1, "Title can't be empty")
+  .max(TITLE_MAX, `Title must be ${TITLE_MAX} characters or fewer`);
+
+/**
+ * zod checks the outer shape and size; the full tree is checked against the editor's own
+ * schema, so nothing gets stored that would fail to load in the editor later.
+ */
+export const tiptapDocSchema = z
+  .looseObject({
+    type: z.literal("doc"),
+    content: z.array(z.looseObject({ type: z.string() })).optional(),
+  })
+  .refine((doc) => new TextEncoder().encode(JSON.stringify(doc)).length <= CONTENT_MAX_BYTES, {
+    message: "Document is too large to save",
+  })
+  .refine(isValidEditorDoc, { message: "Document contains unsupported content" });
+export type TiptapDoc = z.infer<typeof tiptapDocSchema>;
+
+export const createDocumentSchema = z.object({ title: titleSchema.optional() });
+
+/**
+ * Title and content are saved independently: renaming doesn't touch `version`,
+ * so a rename never conflicts with an autosave from the same tab.
+ * Content saves must send the version they were based on.
+ */
+export const updateDocumentSchema = z
+  .object({
+    title: titleSchema.optional(),
+    content: tiptapDocSchema.optional(),
+    version: z.number().int().nonnegative().optional(),
+  })
+  .refine((v) => v.title !== undefined || v.content !== undefined, {
+    message: "Nothing to update",
+  })
+  .refine((v) => v.content === undefined || v.version !== undefined, {
+    message: "version is required when saving content",
+    path: ["version"],
+  });
+export type UpdateDocumentInput = z.infer<typeof updateDocumentSchema>;
+
+export const documentIdSchema = z.string().min(1).max(64);

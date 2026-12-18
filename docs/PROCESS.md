@@ -49,3 +49,28 @@ Checked the existing code against a Phase 1 checklist before writing anything ne
 | `lib/errors.ts` typed errors + mapper | Done | — |
 | `.env.example` placeholders only | **Failed**: real DB password and JWT secret had been pasted in (the file is committed by design) | Restored placeholders; confirmed nothing was committed or staged |
 | `.gitignore` covers `.env` | Done (`.env*`, with `!.env.example`) | — |
+
+## 3. Phase 2: document CRUD and editor
+**Built:** document service + routes (list/create/get/rename/save/delete), dashboard at `/docs`, editor at `/docs/[id]` (inline title, TipTap toolbar with active states and shortcut hints, debounced autosave, view-only mode), 404 / 403 / error pages.
+
+**Design choices:**
+- Autosave is a plain TypeScript class (`lib/editor/autosaver.ts`), not React, so its guarantees are unit-tested with fake timers: debouncing, one save in flight at a time, retry after failure, stop on conflict.
+- Rename doesn't touch `version`, so renaming can never conflict with your own autosave.
+- One extension list (`lib/editor/extensions.ts`) is the schema for the editor, server validation, and (Phase 4) import.
+- "← All documents" saves pending edits before navigating, since in-app navigation doesn't trigger `beforeunload`.
+
+**Caught by tests:**
+| Issue | Fix |
+|---|---|
+| ProseMirror `check()` doesn't validate attributes, so an `h6` got through | Explicit heading-level check |
+| `POST /api/documents` with no body returned 400 (relied on a `Content-Length: 0` header) | `readJson(req, { allowEmpty: true })` reads the body text instead |
+
+**Caught by the browser check:**
+| Issue | Fix |
+|---|---|
+| Submitting the login form before hydration did a native GET, which would put the password in the URL | `method="post"` on the form |
+| Save error read "connection.. Retry" | Trim the trailing period |
+
+**Verification:** typecheck, lint, 82 tests, production build. API smoke test against Neon as all three users: list, create, save, stale save → 409, rename, blank title → 400, unsupported content → 400, persistence, stranger → 403, viewer edit → 403, editor delete → 403, missing → 404, no session → 401, owner delete → 204. Browser check on the built app: formatting via toolbar and shortcuts, active states, autosave status, title validation, Escape revert, Enter save, persistence after reload, simulated offline save → Retry, conflict banner → Reload, back link saves before leaving, viewer is read-only. Test documents were deleted afterwards.
+
+**Known limitation:** the 403 page renders with HTTP status 200; Next 16's `forbidden()` (which sets a real 403) is still experimental. The API returns real 403s.

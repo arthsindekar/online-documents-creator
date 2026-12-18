@@ -1,18 +1,11 @@
 import Link from "next/link";
 import { DeleteDocumentButton } from "@/components/documents/DeleteDocumentButton";
+import { canEdit, canManage, type Role } from "@/lib/access";
 import { formatRelative } from "@/lib/format";
 
-type Props = {
-  id: string;
-  title: string;
-  updatedAt: Date;
-  /** Omitted for the caller's own documents. */
-  sharedBy?: { ownerName: string; role: "EDITOR" | "VIEWER" };
-};
+type Props = { id: string; title: string; updatedAt: Date; role: Role; ownerName: string };
 
-const ROLE_LABEL = { EDITOR: "Can edit", VIEWER: "View only" } as const;
-
-export function DocumentCard({ id, title, updatedAt, sharedBy }: Props) {
+export function DocumentCard({ id, title, updatedAt, role, ownerName }: Props) {
   return (
     <li className="group relative flex items-start justify-between gap-3 rounded-lg border border-stone-200 bg-white p-4 hover:border-stone-300 hover:shadow-sm">
       <div className="min-w-0 space-y-2">
@@ -20,13 +13,13 @@ export function DocumentCard({ id, title, updatedAt, sharedBy }: Props) {
           {title}
         </Link>
         <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
-          {sharedBy ? (
-            <>
-              <span>Shared by {sharedBy.ownerName}</span>
-              <Badge tone={sharedBy.role === "EDITOR" ? "blue" : "stone"}>{ROLE_LABEL[sharedBy.role]}</Badge>
-            </>
-          ) : (
+          {role === "OWNER" ? (
             <Badge tone="green">Owner</Badge>
+          ) : (
+            <>
+              <span>Shared by {ownerName}</span>
+              <Badge tone={canEdit(role) ? "blue" : "stone"}>{canEdit(role) ? "Can edit" : "View only"}</Badge>
+            </>
           )}
           <time dateTime={updatedAt.toISOString()} title={updatedAt.toLocaleString("en-US")}>
             Updated {formatRelative(updatedAt)}
@@ -34,7 +27,7 @@ export function DocumentCard({ id, title, updatedAt, sharedBy }: Props) {
         </div>
       </div>
       {/* Sits above the card-wide link overlay so it stays clickable. */}
-      {!sharedBy && (
+      {canManage(role) && (
         <div className="relative z-10">
           <DeleteDocumentButton id={id} title={title} />
         </div>

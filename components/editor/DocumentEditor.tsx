@@ -8,7 +8,8 @@ import { SaveStatus } from "@/components/editor/SaveStatus";
 import { TitleInput } from "@/components/editor/TitleInput";
 import { Toolbar } from "@/components/editor/Toolbar";
 import { useAutosave } from "@/components/editor/useAutosave";
-import { canEdit, type Role } from "@/lib/access";
+import { ShareDialog } from "@/components/sharing/ShareDialog";
+import { canEdit, canManage, type Role } from "@/lib/access";
 import { editorExtensions } from "@/lib/editor/extensions";
 import type { TiptapDoc } from "@/lib/validation";
 
@@ -52,13 +53,11 @@ export function DocumentEditor({ doc }: Props) {
           </Link>
           <TitleInput docId={doc.id} initialTitle={doc.title} editable={editable} />
           <div className="flex shrink-0 items-center gap-3">
-            {doc.role !== "OWNER" && <span className="text-xs text-stone-500">Shared by {doc.ownerName}</span>}
-            {editable ? (
-              <SaveStatus state={state} onRetry={() => void saver.retry()} />
+            {editable && <SaveStatus state={state} onRetry={() => void saver.retry()} />}
+            {canManage(doc.role) ? (
+              <ShareDialog docId={doc.id} ownerName={doc.ownerName} />
             ) : (
-              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 ring-1 ring-stone-200 ring-inset">
-                View only
-              </span>
+              <AccessSummary ownerName={doc.ownerName} editable={editable} />
             )}
           </div>
         </div>
@@ -93,5 +92,21 @@ export function DocumentEditor({ doc }: Props) {
         </div>
       </main>
     </div>
+  );
+}
+
+/** What a non-owner sees instead of the Share button: who owns it and what they can do. */
+function AccessSummary({ ownerName, editable }: { ownerName: string; editable: boolean }) {
+  return (
+    <>
+      <span className="text-xs text-stone-500">Owner: {ownerName}</span>
+      <span
+        className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${
+          editable ? "bg-sky-50 text-sky-700 ring-sky-200" : "bg-stone-100 text-stone-700 ring-stone-200"
+        }`}
+      >
+        {editable ? "Can edit" : "View only"}
+      </span>
+    </>
   );
 }

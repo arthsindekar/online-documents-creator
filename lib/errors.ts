@@ -7,12 +7,16 @@ export type ErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "CONFLICT"
+  | "ALREADY_SHARED"
   | "PAYLOAD_TOO_LARGE"
   | "UNSUPPORTED_MEDIA_TYPE"
   | "UNPROCESSABLE"
   | "INTERNAL_ERROR";
 
 export class AppError extends Error {
+  /** Extra machine-readable data for the client (e.g. the existing share on ALREADY_SHARED). */
+  details?: Record<string, unknown>;
+
   constructor(
     readonly code: ErrorCode,
     readonly status: number,
@@ -49,6 +53,12 @@ export class ConflictError extends AppError {
     super("CONFLICT", 409, message);
   }
 }
+export class AlreadySharedError extends AppError {
+  constructor(share: { userId: string; name: string; role: "VIEWER" | "EDITOR" }) {
+    super("ALREADY_SHARED", 409, `${share.name} already has ${share.role === "EDITOR" ? "Editor" : "Viewer"} access.`);
+    this.details = { share };
+  }
+}
 export class PayloadTooLargeError extends AppError {
   constructor(message = "File is too large") {
     super("PAYLOAD_TOO_LARGE", 413, message);
@@ -66,7 +76,7 @@ export class UnprocessableError extends AppError {
 }
 
 export type ErrorBody = {
-  error: { code: ErrorCode; message: string; fields?: Record<string, string[]> };
+  error: { code: ErrorCode; message: string; fields?: Record<string, string[]>; details?: Record<string, unknown> };
 };
 
 /** The one place errors become HTTP responses. */
@@ -76,7 +86,14 @@ export function toErrorResponse(err: unknown): NextResponse<ErrorBody> {
   }
   if (err instanceof AppError) {
     return NextResponse.json(
-      { error: { code: err.code, message: err.message, ...(err.fields && { fields: err.fields }) } },
+      {
+        error: {
+          code: err.code,
+          message: err.message,
+          ...(err.fields && { fields: err.fields }),
+          ...(err.details && { details: err.details }),
+        },
+      },
       { status: err.status },
     );
   }

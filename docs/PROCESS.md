@@ -94,3 +94,17 @@ Checked the existing code against a Phase 1 checklist before writing anything ne
 | "Import a .txt, .md, .docx file." read awkwardly | "Use a .txt, .md or .docx file." |
 
 **Verification:** typecheck, lint, tests, build. Against Neon with curl: .md/.txt/.docx import with formatting intact after reopening; PNG-as-.txt → 422, empty → 400, corrupt .docx → 422, 5MB → 413, .png → 415, no file → 400, no session → 401. In the browser: client-side rejections send no request; a valid .md opens in the editor. Test documents deleted afterwards.
+
+## 5. Phase 4: sharing
+**Audit first:** `lib/access.ts` already had `canView` / `canEdit` / `canManage` with the required rules. All document routes went through services that use it. One inline check was found and fixed: `DocumentCard` showed Delete based on `!sharedBy` instead of `canManage(role)`.
+
+**Built:** `lib/services/shares.ts` (owner-only list/add/change role/revoke, reusing the document loader's access check), `GET/POST /api/documents/[id]/shares`, `PATCH/DELETE /api/documents/[id]/shares/[userId]`, a Share dialog (native `<dialog>`: focus trap, Escape, backdrop), and "Owner: … · Can edit / View only" for non-owners.
+
+**Design choices:**
+- Adding someone who already has access returns 409 `ALREADY_SHARED` with their current role; the dialog offers "Change to … instead" rather than silently changing it.
+- Revocation and role changes need no session or cache work: access is read from the database on every request, so the next request reflects the change.
+- "No account uses …" does reveal whether an email has an account. That's acceptable for a closed app with seeded users; a real product would send an invite instead.
+
+**Tests:** an in-memory fake of the Prisma calls lets service tests run real sequences (share → Bob edits → downgrade → Bob's save is 403 and his role is VIEWER → revoke → 403 and gone from "Shared with me").
+
+**Verification:** typecheck, lint, tests, build. Against Neon with curl as Alice and Bob: every success and error path above, including the immediate revoke and the downgrade. In the browser: all dialog flows (unknown email, self, invalid email, add, already shared → change instead, role dropdown, remove). The test document was deleted afterwards.

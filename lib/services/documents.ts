@@ -22,7 +22,7 @@ export type DocumentDetail = {
 const toJson = (doc: TiptapDoc) => doc as Prisma.InputJsonObject;
 
 /** Loads a document and the caller's role. 404 if it doesn't exist, 403 if the caller has no role. */
-async function loadForUser(userId: string, id: string) {
+export async function loadForUser(userId: string, id: string) {
   const doc = await getDb().document.findUnique({
     where: { id },
     include: {

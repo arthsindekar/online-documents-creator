@@ -16,6 +16,7 @@ Proposed by Claude from CLAUDE.md, approved with the recommended defaults.
 | Content validation (Phase 2) | Validate saved content against the editor's own TipTap schema, plus heading levels 1–3 | Replaces "top level only": a bad payload could otherwise be stored and break the editor for everyone. Added `@tiptap/core` explicitly (already installed by TipTap) |
 | Import errors (Phase 3) | Unsupported type → 415 (the plan said 400); empty → 400; too big → 413; corrupt / not text → 422 | 415 is the precise status for a rejected file type |
 | Content size cap (Phase 3) | Raised from 1MB to 4MB of TipTap JSON; imports are held to it | Every save sends the whole doc and Vercel caps bodies at ~4.5MB. Imports must stay saveable, or an imported doc could never be edited |
+| Re-sharing (Phase 4) | `POST` no longer upserts; an existing share returns 409 `ALREADY_SHARED` with the current role, and the dialog offers "Change to … instead" (`PATCH`) | Silently changing someone's role from the "add" form is surprising; the owner should confirm it |
 | Page URLs (Phase 2) | Dashboard `/docs`, editor `/docs/[id]`; API stays `/api/documents` | Editor URL was specified as `/docs/[id]`; the dashboard moved with it for consistency |
 
 ## Data model
@@ -46,7 +47,8 @@ Proposed by Claude from CLAUDE.md, approved with the recommended defaults.
 | `DELETE /api/documents/:id` (optional) | manage | 204 | 403, 404 |
 | `POST /api/documents/import` | session | 201 | 400, 413, 415, 422 |
 | `GET /api/documents/:id/shares` | manage | 200 | 403, 404 |
-| `POST /api/documents/:id/shares` | manage | 201 (upsert role) | 400, 403, 404 |
+| `POST /api/documents/:id/shares` | manage | 201 | 400, 403, 404, 409 `ALREADY_SHARED` |
+| `PATCH /api/documents/:id/shares/:userId` | manage | 200 | 400, 403, 404 |
 | `DELETE /api/documents/:id/shares/:userId` | manage | 204 | 403, 404 |
 
 Error body: `{ error: { code, message, fields? } }`.

@@ -23,13 +23,13 @@ export default async function DashboardPage() {
 
         <Section title="My documents" count={owned.length} empty="You haven't created any documents yet. Click “New document” to start one, or import a file.">
           {owned.map((d) => (
-            <DocumentCard key={d.id} {...d} />
+            <DocumentCard key={d.id} {...d} role="OWNER" ownerName={user.name} />
           ))}
         </Section>
 
         <Section title="Shared with me" count={shared.length} empty="Nothing has been shared with you yet. Documents others share with you will appear here.">
-          {shared.map(({ ownerName, role, ...d }) => (
-            <DocumentCard key={d.id} {...d} sharedBy={{ ownerName, role }} />
+          {shared.map((d) => (
+            <DocumentCard key={d.id} {...d} />
           ))}
         </Section>
       </main>

@@ -7,6 +7,7 @@ export class ApiError extends Error {
     readonly code: ErrorCode | "NETWORK_ERROR",
     message: string,
     readonly fields?: Record<string, string[]>,
+    readonly details?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -26,7 +27,7 @@ export async function api<T = unknown>(url: string, init?: RequestInit): Promise
   const body = await res.json().catch(() => null);
   if (!res.ok) {
     const e = (body as ErrorBody | null)?.error;
-    throw new ApiError(res.status, e?.code ?? "INTERNAL_ERROR", e?.message ?? "Something went wrong", e?.fields);
+    throw new ApiError(res.status, e?.code ?? "INTERNAL_ERROR", e?.message ?? "Something went wrong", e?.fields, e?.details);
   }
   return body as T;
 }

@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { isValidEditorDoc } from "@/lib/editor/schema";
 
+const emailSchema = z.string().trim().toLowerCase().pipe(z.email("Enter a valid email"));
+
 export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email")),
+  email: emailSchema,
   password: z.string().min(1, "Enter your password"),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
@@ -64,3 +66,12 @@ export const documentIdSchema = z.string().min(1).max(64);
 export const importFormSchema = z.object({
   file: z.instanceof(File, { message: "Choose a file to import" }),
 });
+
+// ---- Sharing ----
+
+export const shareRoleSchema = z.enum(["VIEWER", "EDITOR"], { message: "Role must be Viewer or Editor" });
+export type ShareRole = z.infer<typeof shareRoleSchema>;
+
+export const addShareSchema = z.object({ email: emailSchema, role: shareRoleSchema });
+export const updateShareSchema = z.object({ role: shareRoleSchema });
+export const userIdSchema = z.string().min(1).max(64);

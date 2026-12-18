@@ -132,3 +132,12 @@ In the browser:
 - the "session expired" banner (after logging out mid-edit)
 - the "no access" banner (after revoking Bob mid-edit)
 - the dashboard error page (database unreachable)
+
+## 7. Phase 6: deployment readiness
+
+- **Audit #10 fixed:** the runtime now uses Neon's HTTP driver, so serverless functions hold no connections that can go stale between invocations. HTTP mode can't run transactions, and one call needed one (`addShare`, which created a share and read the user back in one statement), so it now builds the result from the user it already loaded. The driver also reports duplicate keys as Postgres `23505`, not Prisma's `P2002`, so the race check accepts both (tested). Every service call was run against Neon in this mode, including a 3.99 MB save.
+- **`vercel.json`** sets the build command explicitly, so the production-only migration step can't be skipped by Vercel's default `next build`.
+- **Checked and unchanged:**
+  - The upload cap is 4 MiB. The route rejects requests over 4 MiB + 64 KiB, under Vercel's 4.5 MB limit.
+  - `.env.example` lists exactly the three variables the code reads, as placeholders.
+  - `.env` is gitignored and was never committed.

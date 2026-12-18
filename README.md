@@ -28,12 +28,12 @@ Tests need no database or network.
 
 ## Deploying (Vercel)
 
-The build (`scripts/vercel-build.sh`) always runs `prisma generate` and `next build`. On **production** deploys only, it also checks the env vars and runs `prisma migrate deploy`. Preview deploys never migrate.
+`vercel.json` makes Vercel run `npm run vercel-build`. That script (`scripts/vercel-build.sh`) always runs `prisma generate` and `next build`. On **production** deploys only, it also checks the env vars and runs `prisma migrate deploy`. Preview deploys never migrate.
 
-**Seeding is manual and never runs in a build.** Run it once against a new database, from a machine whose `.env` points at that database:
+**Seeding is manual and never runs in a build.** Run it once against a new database. A `DATABASE_URL` set in the shell takes precedence over `.env`:
 
 ```bash
-npm run db:seed
+DATABASE_URL='<production pooled connection string>' npm run db:seed
 ```
 
 It is safe to rerun: users are upserted by email and the welcome document by a fixed id, so nothing is duplicated and edits to the welcome doc are kept. Rerunning does reset the demo accounts' passwords to `demo1234`.

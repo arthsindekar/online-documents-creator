@@ -1,7 +1,6 @@
 import { canManage } from "@/lib/access";
-import { getDb } from "@/lib/db";
+import { getDb, isUniqueViolation } from "@/lib/db";
 import { AlreadySharedError, ForbiddenError, NotFoundError, ValidationError } from "@/lib/errors";
-import { Prisma } from "@/lib/generated/prisma/client";
 import { loadForUser } from "@/lib/services/documents";
 import type { ShareRole } from "@/lib/validation";
 
@@ -40,7 +39,10 @@ export async function addShare(
   const doc = await requireOwner(userId, documentId);
   const db = getDb();
 
-  const target = await db.user.findUnique({ where: { email: input.email }, select: { id: true, name: true } });
+  const target = await db.user.findUnique({
+    where: { email: input.email },
+    select: { id: true, email: true, name: true },
+  });
   if (!target) throw new NotFoundError(`No account uses ${input.email}. You can only share with existing users.`);
   if (target.id === doc.ownerId) throw new ValidationError("You own this document, so you already have full access.");
 
@@ -48,14 +50,16 @@ export async function addShare(
   if (existing) throw new AlreadySharedError({ userId: target.id, name: target.name, role: existing.role });
 
   try {
+    // Scalar select only: reading the user back in the same call would need a transaction,
+    // which the HTTP driver doesn't support (see lib/db.ts). We already have the user.
     const share = await db.documentShare.create({
       data: { documentId, userId: target.id, role: input.role },
-      select: shareSelect,
+      select: { role: true },
     });
-    return toView(share);
+    return toView({ role: share.role, user: target });
   } catch (err) {
     // Lost a race with a concurrent share of the same user: report it the same way.
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+    if (isUniqueViolation(err)) {
       const current = await db.documentShare.findUniqueOrThrow({
         where: { documentId_userId: { documentId, userId: target.id } },
         select: { role: true },

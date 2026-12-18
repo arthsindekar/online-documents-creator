@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AlreadySharedError, ForbiddenError, NotFoundError, ValidationError } from "@/lib/errors";
+import { Prisma } from "@/lib/generated/prisma/client";
 import { createFakeDb } from "./helpers/fake-db";
 
 let db: ReturnType<typeof createFakeDb>;
-vi.mock("@/lib/db", () => ({ getDb: () => db }));
+vi.mock("@/lib/db", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/db")>()),
+  getDb: () => db,
+}));
 
 const { addShare, listShares, removeShare, updateShareRole } = await import("@/lib/services/shares");
 const { getDocument, listDocuments, updateDocument } = await import("@/lib/services/documents");
@@ -20,6 +24,20 @@ beforeEach(() => {
 });
 
 describe("addShare", () => {
+  it.each(["P2002", "23505"])(
+    "reports a share created concurrently (unique violation %s) as already shared",
+    async (code) => {
+      // Someone else shares with Bob after our duplicate check but before our insert.
+      db.documentShare.create = async () => {
+        db.state.shares.push({ documentId: "d1", userId: "bob", role: "VIEWER", createdAt: new Date() });
+        throw new Prisma.PrismaClientKnownRequestError("duplicate key", { code, clientVersion: "test" });
+      };
+      const err = await addShare("alice", "d1", { email: "bob@demo.com", role: "EDITOR" }).catch((e) => e);
+      expect(err).toBeInstanceOf(AlreadySharedError);
+      expect(err.details).toEqual({ share: { userId: "bob", name: "Bob", role: "VIEWER" } });
+    },
+  );
+
   it("shares by email with the chosen role", async () => {
     const share = await addShare("alice", "d1", { email: "bob@demo.com", role: "EDITOR" });
     expect(share).toEqual({ userId: "bob", email: "bob@demo.com", name: "Bob", role: "EDITOR" });

@@ -50,7 +50,7 @@ Fixed after the audit; each fix has tests or was checked against the running app
 | 7 | **Fixed** | Added `app/error.tsx`, `app/docs/error.tsx` and `app/global-error.tsx`. They show no error details and use Next 16.5's `retry()`, which re-fetches; `reset()` only re-rendered. |
 | 8 | Deferred | Demo passwords are public anyway; real rate limiting needs a shared store (new table or dependency). |
 | 9 | **Fixed** | `next.config.ts` sends `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff` and `Referrer-Policy: strict-origin-when-cross-origin` on every route. |
-| 10 | Deferred | Unverified; act on it only if dropped connections show up in the deployed logs. |
+| 10 | **Fixed** (Phase 6) | The app now uses Neon's HTTP driver (`PrismaNeonHttp`), which keeps no connections. `addShare` no longer needs a transaction, and the duplicate-share check accepts the HTTP driver's `23505`. Every service call was checked against Neon. |
 | 11 | Deferred | Mostly covered by #3: production builds now fail before migrating if `DIRECT_URL` is missing. The fallback stays for local use. |
 | 12 | Deferred | Acceptable for a closed demo with seeded users; a real product would send invites. |
 | 13 | Deferred | Needs a session table or token version; too large for the timebox. |
